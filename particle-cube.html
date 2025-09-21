@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Interactive Particle Cube</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: Arial, sans-serif;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        
+        .control-item {
+            margin: 5px 0;
+        }
+        
+        input[type="range"] {
+            width: 200px;
+            margin-left: 10px;
+        }
+        
+        button {
+            background: #FF6B35;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        
+        button:hover {
+            background: #E55A2B;
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        
+        #comparison {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <div id="controls">
+        <h3>🧊 Particle Cube</h3>
+        <div class="control-item">
+            <label>Particles per Side:</label>
+            <input type="range" id="particlesPerSide" min="10" max="50" value="25" step="1">
+            <span id="particlesPerSideValue">25</span>
+        </div>
+        <div class="control-item">
+            <label>Cube Size:</label>
+            <input type="range" id="cubeSize" min="100" max="400" value="200" step="10">
+            <span id="cubeSizeValue">200</span>
+        </div>
+        <div class="control-item">
+            <label>Mouse Influence:</label>
+            <input type="range" id="mouseInfluence" min="0" max="100" value="30" step="5">
+            <span id="mouseInfluenceValue">30</span>
+        </div>
+        <div class="control-item">
+            <label>Face Visibility:</label>
+            <input type="range" id="faceVisibility" min="0" max="6" value="6" step="1">
+            <span id="faceVisibilityValue">All Faces</span>
+        </div>
+        <div class="control-item">
+            <button id="colorMode">Cycle Colors</button>
+            <button id="resetCube">Reset Cube</button>
+            <button id="explodeCube">Explode/Implode</button>
+        </div>
+    </div>
+    
+    <div id="comparison">
+        <strong>Particle Cube vs Sphere:</strong><br>
+        • Structured grid vs organic distribution<br>
+        • Face-based vs radial symmetry<br>
+        • Sharp edges vs smooth curves<br>
+        • Geometric vs natural feel
+    </div>
+    
+    <div id="info">
+        <strong>Controls:</strong><br>
+        • Mouse: Move to attract particles<br>
+        • Scroll: Zoom in/out<br>
+        • Drag: Rotate view<br>
+        • Face Visibility: Show/hide cube faces
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        class ParticleCube {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.particles = null;
+                this.particleSystem = null;
+                
+                this.particlesPerSide = 25;
+                this.cubeSize = 200;
+                this.mouseInfluence = 30;
+                this.faceVisibility = 6;
+                this.isExploded = false;
+                
+                this.mouse = { x: 0, y: 0 };
+                this.mouseTarget = { x: 0, y: 0 };
+                this.time = 0;
+                this.colorMode = 0;
+                this.maxColorModes = 4;
+                
+                this.originalPositions = [];
+                this.faceGroups = { front: [], back: [], left: [], right: [], top: [], bottom: [] };
+                
+                this.init();
+                this.setupControls();
+                this.animate();
+            }
+            
+            init() {
+                this.scene = new THREE.Scene();
+                
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.z = 500;
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setClearColor(0x111111);
+                document.getElementById('container').appendChild(this.renderer.domElement);
+                
+                this.createParticleCube();
+                this.addLights();
+                this.setupEventListeners();
+            }
+            
+            createParticleCube() {
+                const totalParticles = this.particlesPerSide * this.particlesPerSide * 6; // 6 faces
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array(totalParticles * 3);
+                const colors = new Float32Array(totalParticles * 3);
+                const sizes = new Float32Array(totalParticles);
+                
+                this.originalPositions = [];
+                this.faceGroups = { front: [], back: [], left: [], right: [], top: [], bottom: [] };
+                
+                let particleIndex = 0;
+                const halfSize = this.cubeSize / 2;
+                const step = this.cubeSize / (this.particlesPerSide - 1);
+                
+                // Generate particles for each face
+                const faces = [
+                    { name: 'front', normal: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0], offset: [0, 0, halfSize] },
+                    { name: 'back', normal: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0], offset: [0, 0, -halfSize] },
+                    { name: 'right', normal: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], offset: [halfSize, 0, 0] },
+                    { name: 'left', normal: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], offset: [-halfSize, 0, 0] },
+                    { name: 'top', normal: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1], offset: [0, halfSize, 0] },
+                    { name: 'bottom', normal: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1], offset: [0, -halfSize, 0] }
+                ];
+                
+                faces.forEach((face, faceIndex) => {
+                    for (let i = 0; i < this.particlesPerSide; i++) {
+                        for (let j = 0; j < this.particlesPerSide; j++) {
+                            const u = (i / (this.particlesPerSide - 1)) - 0.5;
+                            const v = (j / (this.particlesPerSide - 1)) - 0.5;
+                            
+                            const x = face.offset[0] + u * this.cubeSize * face.u[0] + v * this.cubeSize * face.v[0];
+                            const y = face.offset[1] + u * this.cubeSize * face.u[1] + v * this.cubeSize * face.v[1];
+                            const z = face.offset[2] + u * this.cubeSize * face.u[2] + v * this.cubeSize * face.v[2];
+                            
+                            positions[particleIndex * 3] = x;
+                            positions[particleIndex * 3 + 1] = y;
+                            positions[particleIndex * 3 + 2] = z;
+                            
+                            this.originalPositions.push({ x, y, z, face: face.name });
+                            this.faceGroups[face.name].push(particleIndex);
+                            
+                            // Face-based colors
+                            const faceColors = [
+                                [1, 0.3, 0.3], // front - red
+                                [0.3, 1, 0.3], // back - green  
+                                [0.3, 0.3, 1], // right - blue
+                                [1, 1, 0.3],   // left - yellow
+                                [1, 0.3, 1],   // top - magenta
+                                [0.3, 1, 1]    // bottom - cyan
+                            ];
+                            
+                            colors[particleIndex * 3] = faceColors[faceIndex][0];
+                            colors[particleIndex * 3 + 1] = faceColors[faceIndex][1];
+                            colors[particleIndex * 3 + 2] = faceColors[faceIndex][2];
+                            
+                            // Edge particles are larger
+                            const isEdge = i === 0 || i === this.particlesPerSide - 1 || j === 0 || j === this.particlesPerSide - 1;
+                            sizes[particleIndex] = isEdge ? 4 : 2;
+                            
+                            particleIndex++;
+                        }
+                    }
+                });
+                
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+                
+                const material = new THREE.ShaderMaterial({
+                    uniforms: {
+                        time: { value: 0 },
+                        colorMode: { value: this.colorMode }
+                    },
+                    vertexShader: `
+                        attribute float size;
+                        varying vec3 vColor;
+                        uniform float time;
+                        uniform float colorMode;
+                        
+                        void main() {
+                            vColor = color;
+                            
+                            if (colorMode == 1.0) {
+                                // Grid pattern
+                                float grid = sin(position.x * 0.1) * sin(position.y * 0.1) * sin(position.z * 0.1);
+                                vColor = vec3(0.5 + 0.5 * grid, abs(grid), 1.0 - abs(grid));
+                            } else if (colorMode == 2.0) {
+                                // Distance from center
+                                float dist = length(position);
+                                vColor = vec3(
+                                    0.5 + 0.5 * sin(dist * 0.02 + time),
+                                    0.5 + 0.5 * cos(dist * 0.02 + time),
+                                    0.8
+                                );
+                            } else if (colorMode == 3.0) {
+                                // Coordinate-based
+                                vColor = vec3(
+                                    abs(position.x) / 200.0,
+                                    abs(position.y) / 200.0,
+                                    abs(position.z) / 200.0
+                                );
+                            }
+                            
+                            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                            gl_PointSize = size * (300.0 / -mvPosition.z);
+                            gl_Position = projectionMatrix * mvPosition;
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vColor;
+                        
+                        void main() {
+                            float dist = distance(gl_PointCoord, vec2(0.5));
+                            if (dist > 0.5) discard;
+                            
+                            // Square-ish particles for cube aesthetic
+                            float squareness = max(abs(gl_PointCoord.x - 0.5), abs(gl_PointCoord.y - 0.5)) * 2.0;
+                            float alpha = 1.0 - smoothstep(0.3, 1.0, squareness);
+                            
+                            gl_FragColor = vec4(vColor, alpha);
+                        }
+                    `,
+                    transparent: true,
+                    vertexColors: true
+                });
+                
+                this.particleSystem = new THREE.Points(geometry, material);
+                this.scene.add(this.particleSystem);
+                this.particles = geometry;
+            }
+            
+            addLights() {
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+                this.scene.add(ambientLight);
+                
+                const pointLight = new THREE.PointLight(0xffffff, 1, 1000);
+                pointLight.position.set(100, 100, 100);
+                this.scene.add(pointLight);
+            }
+            
+            setupEventListeners() {
+                document.addEventListener('mousemove', (event) => {
+                    this.mouseTarget.x = (event.clientX / window.innerWidth) * 2 - 1;
+                    this.mouseTarget.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                });
+                
+                document.addEventListener('wheel', (event) => {
+                    this.camera.position.z += event.deltaY * 0.5;
+                    this.camera.position.z = Math.max(200, Math.min(800, this.camera.position.z));
+                });
+                
+                let isDragging = false;
+                let previousMousePosition = { x: 0, y: 0 };
+                
+                document.addEventListener('mousedown', (event) => {
+                    isDragging = true;
+                    previousMousePosition = { x: event.clientX, y: event.clientY };
+                });
+                
+                document.addEventListener('mousemove', (event) => {
+                    if (isDragging) {
+                        const deltaMove = {
+                            x: event.clientX - previousMousePosition.x,
+                            y: event.clientY - previousMousePosition.y
+                        };
+                        
+                        this.particleSystem.rotation.y += deltaMove.x * 0.01;
+                        this.particleSystem.rotation.x += deltaMove.y * 0.01;
+                        
+                        previousMousePosition = { x: event.clientX, y: event.clientY };
+                    }
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+                
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            
+            setupControls() {
+                // Particles per side control
+                const particlesPerSideSlider = document.getElementById('particlesPerSide');
+                const particlesPerSideValue = document.getElementById('particlesPerSideValue');
+                
+                particlesPerSideSlider.addEventListener('input', (event) => {
+                    this.particlesPerSide = parseInt(event.target.value);
+                    particlesPerSideValue.textContent = this.particlesPerSide;
+                    this.recreateParticleCube();
+                });
+                
+                // Cube size control
+                const cubeSizeSlider = document.getElementById('cubeSize');
+                const cubeSizeValue = document.getElementById('cubeSizeValue');
+                
+                cubeSizeSlider.addEventListener('input', (event) => {
+                    this.cubeSize = parseInt(event.target.value);
+                    cubeSizeValue.textContent = this.cubeSize;
+                    this.recreateParticleCube();
+                });
+                
+                // Mouse influence control
+                const mouseInfluenceSlider = document.getElementById('mouseInfluence');
+                const mouseInfluenceValue = document.getElementById('mouseInfluenceValue');
+                
+                mouseInfluenceSlider.addEventListener('input', (event) => {
+                    this.mouseInfluence = parseInt(event.target.value);
+                    mouseInfluenceValue.textContent = this.mouseInfluence;
+                });
+                
+                // Face visibility control
+                const faceVisibilitySlider = document.getElementById('faceVisibility');
+                const faceVisibilityValue = document.getElementById('faceVisibilityValue');
+                
+                const faceNames = ['None', 'Front', '+Back', '+Right', '+Left', '+Top', 'All Faces'];
+                
+                faceVisibilitySlider.addEventListener('input', (event) => {
+                    this.faceVisibility = parseInt(event.target.value);
+                    faceVisibilityValue.textContent = faceNames[this.faceVisibility];
+                    this.updateFaceVisibility();
+                });
+                
+                // Color mode button
+                document.getElementById('colorMode').addEventListener('click', () => {
+                    this.colorMode = (this.colorMode + 1) % this.maxColorModes;
+                    this.particleSystem.material.uniforms.colorMode.value = this.colorMode;
+                });
+                
+                // Reset button
+                document.getElementById('resetCube').addEventListener('click', () => {
+                    this.resetParticles();
+                    this.isExploded = false;
+                });
+                
+                // Explode button
+                document.getElementById('explodeCube').addEventListener('click', () => {
+                    this.explodeImplode();
+                });
+            }
+            
+            recreateParticleCube() {
+                this.scene.remove(this.particleSystem);
+                this.originalPositions = [];
+                this.createParticleCube();
+            }
+            
+            updateFaceVisibility() {
+                const positions = this.particles.attributes.position.array;
+                
+                Object.keys(this.faceGroups).forEach((faceName, index) => {
+                    const isVisible = index < this.faceVisibility;
+                    this.faceGroups[faceName].forEach(particleIndex => {
+                        if (!isVisible) {
+                            positions[particleIndex * 3] = 10000; // Hide particle
+                            positions[particleIndex * 3 + 1] = 10000;
+                            positions[particleIndex * 3 + 2] = 10000;
+                        } else {
+                            const original = this.originalPositions[particleIndex];
+                            positions[particleIndex * 3] = original.x;
+                            positions[particleIndex * 3 + 1] = original.y;
+                            positions[particleIndex * 3 + 2] = original.z;
+                        }
+                    });
+                });
+                
+                this.particles.attributes.position.needsUpdate = true;
+            }
+            
+            explodeImplode() {
+                const positions = this.particles.attributes.position.array;
+                
+                for (let i = 0; i < this.originalPositions.length; i++) {
+                    const original = this.originalPositions[i];
+                    
+                    if (this.isExploded) {
+                        // Implode - return to original
+                        positions[i * 3] = original.x;
+                        positions[i * 3 + 1] = original.y;
+                        positions[i * 3 + 2] = original.z;
+                    } else {
+                        // Explode - spread out
+                        const direction = new THREE.Vector3(original.x, original.y, original.z).normalize();
+                        const explosionForce = 300;
+                        
+                        positions[i * 3] = original.x + direction.x * explosionForce;
+                        positions[i * 3 + 1] = original.y + direction.y * explosionForce;
+                        positions[i * 3 + 2] = original.z + direction.z * explosionForce;
+                    }
+                }
+                
+                this.particles.attributes.position.needsUpdate = true;
+                this.isExploded = !this.isExploded;
+            }
+            
+            resetParticles() {
+                const positions = this.particles.attributes.position.array;
+                
+                for (let i = 0; i < this.originalPositions.length; i++) {
+                    const original = this.originalPositions[i];
+                    positions[i * 3] = original.x;
+                    positions[i * 3 + 1] = original.y;
+                    positions[i * 3 + 2] = original.z;
+                }
+                
+                this.particles.attributes.position.needsUpdate = true;
+            }
+            
+            updateParticles() {
+                const positions = this.particles.attributes.position.array;
+                
+                this.mouse.x += (this.mouseTarget.x - this.mouse.x) * 0.02;
+                this.mouse.y += (this.mouseTarget.y - this.mouse.y) * 0.02;
+                
+                const mouseVector = new THREE.Vector3(this.mouse.x * 300, this.mouse.y * 300, 0);
+                
+                for (let i = 0; i < this.originalPositions.length; i++) {
+                    const i3 = i * 3;
+                    const original = this.originalPositions[i];
+                    
+                    // Skip hidden particles
+                    if (positions[i3] > 9000) continue;
+                    
+                    const currentPos = new THREE.Vector3(positions[i3], positions[i3 + 1], positions[i3 + 2]);
+                    const distanceToMouse = currentPos.distanceTo(mouseVector);
+                    const influence = Math.max(0, (200 - distanceToMouse) / 200);
+                    
+                    if (influence > 0) {
+                        const direction = currentPos.clone().sub(mouseVector).normalize();
+                        const force = influence * this.mouseInfluence * 0.3;
+                        
+                        positions[i3] += direction.x * force;
+                        positions[i3 + 1] += direction.y * force;
+                        positions[i3 + 2] += direction.z * force;
+                    }
+                    
+                    // Return to original position
+                    positions[i3] += (original.x - positions[i3]) * 0.02;
+                    positions[i3 + 1] += (original.y - positions[i3 + 1]) * 0.02;
+                    positions[i3 + 2] += (original.z - positions[i3 + 2]) * 0.02;
+                }
+                
+                this.particles.attributes.position.needsUpdate = true;
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                this.time += 1;
+                this.updateParticles();
+                
+                if (this.particleSystem && this.particleSystem.material.uniforms) {
+                    this.particleSystem.material.uniforms.time.value = this.time * 0.01;
+                }
+                
+                this.particleSystem.rotation.y += 0.003;
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+        
+        window.addEventListener('load', () => {
+            new ParticleCube();
+        });
+    </script>
+</body>
+</html>

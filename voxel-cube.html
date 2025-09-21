@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Interactive Voxel Cube</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: Arial, sans-serif;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        
+        .control-item {
+            margin: 5px 0;
+        }
+        
+        input[type="range"] {
+            width: 200px;
+            margin-left: 10px;
+        }
+        
+        button {
+            background: #9932CC;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        
+        button:hover {
+            background: #8A2BE2;
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        
+        #comparison {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        
+        #performance {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            color: #9932CC;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <div id="controls">
+        <h3>🧩 Voxel Cube</h3>
+        <div class="control-item">
+            <label>Voxel Density:</label>
+            <input type="range" id="voxelDensity" min="5" max="20" value="12" step="1">
+            <span id="voxelDensityValue">12</span>
+        </div>
+        <div class="control-item">
+            <label>Voxel Size:</label>
+            <input type="range" id="voxelSize" min="2" max="15" value="8" step="1">
+            <span id="voxelSizeValue">8</span>
+        </div>
+        <div class="control-item">
+            <label>Spacing:</label>
+            <input type="range" id="spacing" min="0" max="20" value="10" step="1">
+            <span id="spacingValue">10</span>
+        </div>
+        <div class="control-item">
+            <label>Wave Amplitude:</label>
+            <input type="range" id="waveAmplitude" min="0" max="50" value="20" step="5">
+            <span id="waveAmplitudeValue">20</span>
+        </div>
+        <div class="control-item">
+            <button id="buildMode">Cycle Build Mode</button>
+            <button id="explodeVoxels">Explode/Rebuild</button>
+            <button id="colorMode">Color Mode</button>
+        </div>
+    </div>
+    
+    <div id="comparison">
+        <strong>Voxel vs Other Approaches:</strong><br>
+        • Discrete blocks vs continuous surfaces<br>
+        • Minecraft-style vs smooth geometry<br>
+        • High performance instancing<br>
+        • Modular construction aesthetic
+    </div>
+    
+    <div id="performance">
+        <strong>Performance:</strong><br>
+        <span id="voxelCount">0</span> voxels<br>
+        <span id="fps">0</span> FPS<br>
+        Instanced rendering
+    </div>
+    
+    <div id="info">
+        <strong>Features:</strong><br>
+        • Instanced rendering for performance<br>
+        • Multiple build patterns<br>
+        • Wave deformation<br>
+        • Explosion effects
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        class VoxelCube {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.instancedMesh = null;
+                
+                this.voxelDensity = 12;
+                this.voxelSize = 8;
+                this.spacing = 10;
+                this.waveAmplitude = 20;
+                
+                this.buildMode = 0;
+                this.maxBuildModes = 4;
+                this.colorMode = 0;
+                this.maxColorModes = 3;
+                this.isExploded = false;
+                
+                this.voxelData = [];
+                this.originalPositions = [];
+                this.time = 0;
+                this.mouse = { x: 0, y: 0 };
+                this.mouseTarget = { x: 0, y: 0 };
+                
+                // Performance tracking
+                this.frameCount = 0;
+                this.lastTime = performance.now();
+                this.fps = 0;
+                
+                this.init();
+                this.setupControls();
+                this.animate();
+            }
+            
+            init() {
+                this.scene = new THREE.Scene();
+                
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.set(250, 200, 250);
+                this.camera.lookAt(0, 0, 0);
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setClearColor(0x000022);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                document.getElementById('container').appendChild(this.renderer.domElement);
+                
+                this.createVoxelCube();
+                this.addLights();
+                this.setupEventListeners();
+            }
+            
+            createVoxelCube() {
+                if (this.instancedMesh) {
+                    this.scene.remove(this.instancedMesh);
+                }
+                
+                // Create base voxel geometry
+                const voxelGeometry = new THREE.BoxGeometry(this.voxelSize, this.voxelSize, this.voxelSize);
+                
+                // Create material with vertex colors for instancing
+                const voxelMaterial = new THREE.MeshPhongMaterial({
+                    vertexColors: false,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                
+                // Calculate total number of voxels
+                let totalVoxels = 0;
+                this.voxelData = [];
+                this.originalPositions = [];
+                
+                // Different build modes
+                const positions = this.generateVoxelPositions();
+                totalVoxels = positions.length;
+                
+                // Create instanced mesh
+                this.instancedMesh = new THREE.InstancedMesh(voxelGeometry, voxelMaterial, totalVoxels);
+                this.instancedMesh.castShadow = true;
+                this.instancedMesh.receiveShadow = true;
+                
+                const matrix = new THREE.Matrix4();
+                const color = new THREE.Color();
+                
+                positions.forEach((pos, index) => {
+                    // Set position
+                    matrix.makeTranslation(pos.x, pos.y, pos.z);
+                    this.instancedMesh.setMatrixAt(index, matrix);
+                    
+                    // Set color based on position
+                    this.setVoxelColor(index, pos);
+                    
+                    // Store data
+                    this.voxelData.push({
+                        originalPosition: pos.clone(),
+                        currentPosition: pos.clone(),
+                        velocity: new THREE.Vector3(),
+                        acceleration: new THREE.Vector3()
+                    });
+                });
+                
+                this.instancedMesh.instanceMatrix.needsUpdate = true;
+                if (this.instancedMesh.instanceColor) {
+                    this.instancedMesh.instanceColor.needsUpdate = true;
+                }
+                
+                this.scene.add(this.instancedMesh);
+                
+                // Update performance display
+                document.getElementById('voxelCount').textContent = totalVoxels;
+            }
+            
+            generateVoxelPositions() {
+                const positions = [];
+                const density = this.voxelDensity;
+                const step = this.spacing;
+                const halfSize = (density - 1) * step / 2;
+                
+                switch (this.buildMode) {
+                    case 0: // Solid cube
+                        for (let x = 0; x < density; x++) {
+                            for (let y = 0; y < density; y++) {
+                                for (let z = 0; z < density; z++) {
+                                    positions.push(new THREE.Vector3(
+                                        (x - density/2) * step,
+                                        (y - density/2) * step,
+                                        (z - density/2) * step
+                                    ));
+                                }
+                            }
+                        }
+                        break;
+                        
+                    case 1: // Hollow cube (only surface voxels)
+                        for (let x = 0; x < density; x++) {
+                            for (let y = 0; y < density; y++) {
+                                for (let z = 0; z < density; z++) {
+                                    const isEdge = x === 0 || x === density-1 || 
+                                                  y === 0 || y === density-1 || 
+                                                  z === 0 || z === density-1;
+                                    
+                                    if (isEdge) {
+                                        positions.push(new THREE.Vector3(
+                                            (x - density/2) * step,
+                                            (y - density/2) * step,
+                                            (z - density/2) * step
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                        
+                    case 2: // Cross pattern
+                        const center = Math.floor(density / 2);
+                        for (let x = 0; x < density; x++) {
+                            for (let y = 0; y < density; y++) {
+                                for (let z = 0; z < density; z++) {
+                                    const isCross = (x === center || y === center || z === center);
+                                    
+                                    if (isCross) {
+                                        positions.push(new THREE.Vector3(
+                                            (x - density/2) * step,
+                                            (y - density/2) * step,
+                                            (z - density/2) * step
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                        
+                    case 3: // Spherical arrangement
+                        const radius = density * step * 0.4;
+                        for (let x = 0; x < density; x++) {
+                            for (let y = 0; y < density; y++) {
+                                for (let z = 0; z < density; z++) {
+                                    const pos = new THREE.Vector3(
+                                        (x - density/2) * step,
+                                        (y - density/2) * step,
+                                        (z - density/2) * step
+                                    );
+                                    
+                                    if (pos.length() <= radius) {
+                                        positions.push(pos);
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                }
+                
+                return positions;
+            }
+            
+            setVoxelColor(index, position) {
+                if (!this.instancedMesh.instanceColor) {
+                    this.instancedMesh.instanceColor = new THREE.InstancedBufferAttribute(
+                        new Float32Array(this.instancedMesh.count * 3), 3
+                    );
+                }
+                
+                const color = new THREE.Color();
+                
+                switch (this.colorMode) {
+                    case 0: // Position-based gradient
+                        color.setHSL(
+                            (position.x + position.y + position.z) * 0.01 + 0.7,
+                            0.8,
+                            0.6
+                        );
+                        break;
+                        
+                    case 1: // Distance from center
+                        const dist = position.length();
+                        color.setHSL(dist * 0.01, 0.9, 0.5);
+                        break;
+                        
+                    case 2: // Layer-based
+                        const layer = Math.floor((position.y + 100) / 20);
+                        color.setHSL(layer * 0.1, 0.8, 0.6);
+                        break;
+                }
+                
+                this.instancedMesh.instanceColor.setXYZ(index, color.r, color.g, color.b);
+            }
+            
+            addLights() {
+                // Ambient light
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(ambientLight);
+                
+                // Directional light with shadows
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+                directionalLight.position.set(200, 200, 200);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 2048;
+                directionalLight.shadow.mapSize.height = 2048;
+                directionalLight.shadow.camera.near = 0.1;
+                directionalLight.shadow.camera.far = 1000;
+                directionalLight.shadow.camera.left = -300;
+                directionalLight.shadow.camera.right = 300;
+                directionalLight.shadow.camera.top = 300;
+                directionalLight.shadow.camera.bottom = -300;
+                this.scene.add(directionalLight);
+                
+                // Point lights for color
+                const colors = [0xff4444, 0x44ff44, 0x4444ff];
+                colors.forEach((color, index) => {
+                    const light = new THREE.PointLight(color, 0.5, 400);
+                    light.position.set(
+                        Math.cos(index * Math.PI * 2 / 3) * 150,
+                        Math.sin(index * Math.PI * 2 / 3) * 150,
+                        100
+                    );
+                    this.scene.add(light);
+                });
+            }
+            
+            setupEventListeners() {
+                document.addEventListener('mousemove', (event) => {
+                    this.mouseTarget.x = (event.clientX / window.innerWidth) * 2 - 1;
+                    this.mouseTarget.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                });
+                
+                document.addEventListener('wheel', (event) => {
+                    const direction = this.camera.position.clone().normalize();
+                    this.camera.position.add(direction.multiplyScalar(event.deltaY * 0.5));
+                });
+                
+                let isDragging = false;
+                let previousMousePosition = { x: 0, y: 0 };
+                
+                document.addEventListener('mousedown', (event) => {
+                    isDragging = true;
+                    previousMousePosition = { x: event.clientX, y: event.clientY };
+                });
+                
+                document.addEventListener('mousemove', (event) => {
+                    if (isDragging) {
+                        const deltaMove = {
+                            x: event.clientX - previousMousePosition.x,
+                            y: event.clientY - previousMousePosition.y
+                        };
+                        
+                        // Rotate around Y axis
+                        const quaternionY = new THREE.Quaternion();
+                        quaternionY.setFromAxisAngle(new THREE.Vector3(0, 1, 0), deltaMove.x * 0.01);
+                        
+                        // Rotate around X axis
+                        const quaternionX = new THREE.Quaternion();
+                        quaternionX.setFromAxisAngle(new THREE.Vector3(1, 0, 0), deltaMove.y * 0.01);
+                        
+                        this.camera.position.applyQuaternion(quaternionY);
+                        this.camera.position.applyQuaternion(quaternionX);
+                        this.camera.lookAt(0, 0, 0);
+                        
+                        previousMousePosition = { x: event.clientX, y: event.clientY };
+                    }
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+                
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            
+            setupControls() {
+                // Voxel density control
+                const voxelDensitySlider = document.getElementById('voxelDensity');
+                const voxelDensityValue = document.getElementById('voxelDensityValue');
+                
+                voxelDensitySlider.addEventListener('input', (event) => {
+                    this.voxelDensity = parseInt(event.target.value);
+                    voxelDensityValue.textContent = this.voxelDensity;
+                    this.createVoxelCube();
+                });
+                
+                // Voxel size control
+                const voxelSizeSlider = document.getElementById('voxelSize');
+                const voxelSizeValue = document.getElementById('voxelSizeValue');
+                
+                voxelSizeSlider.addEventListener('input', (event) => {
+                    this.voxelSize = parseInt(event.target.value);
+                    voxelSizeValue.textContent = this.voxelSize;
+                    this.createVoxelCube();
+                });
+                
+                // Spacing control
+                const spacingSlider = document.getElementById('spacing');
+                const spacingValue = document.getElementById('spacingValue');
+                
+                spacingSlider.addEventListener('input', (event) => {
+                    this.spacing = parseInt(event.target.value);
+                    spacingValue.textContent = this.spacing;
+                    this.createVoxelCube();
+                });
+                
+                // Wave amplitude control
+                const waveAmplitudeSlider = document.getElementById('waveAmplitude');
+                const waveAmplitudeValue = document.getElementById('waveAmplitudeValue');
+                
+                waveAmplitudeSlider.addEventListener('input', (event) => {
+                    this.waveAmplitude = parseInt(event.target.value);
+                    waveAmplitudeValue.textContent = this.waveAmplitude;
+                });
+                
+                // Build mode button
+                document.getElementById('buildMode').addEventListener('click', () => {
+                    this.buildMode = (this.buildMode + 1) % this.maxBuildModes;
+                    this.createVoxelCube();
+                });
+                
+                // Explode voxels button
+                document.getElementById('explodeVoxels').addEventListener('click', () => {
+                    this.explodeImplodeVoxels();
+                });
+                
+                // Color mode button
+                document.getElementById('colorMode').addEventListener('click', () => {
+                    this.colorMode = (this.colorMode + 1) % this.maxColorModes;
+                    this.updateColors();
+                });
+            }
+            
+            explodeImplodeVoxels() {
+                this.voxelData.forEach((voxel, index) => {
+                    if (this.isExploded) {
+                        // Implode - return to original
+                        voxel.currentPosition.copy(voxel.originalPosition);
+                        voxel.velocity.set(0, 0, 0);
+                    } else {
+                        // Explode - add random velocity
+                        const direction = voxel.originalPosition.clone().normalize();
+                        direction.add(new THREE.Vector3(
+                            (Math.random() - 0.5) * 2,
+                            (Math.random() - 0.5) * 2,
+                            (Math.random() - 0.5) * 2
+                        )).normalize();
+                        
+                        voxel.velocity.copy(direction).multiplyScalar(5 + Math.random() * 10);
+                    }
+                });
+                
+                this.isExploded = !this.isExploded;
+            }
+            
+            updateColors() {
+                if (!this.instancedMesh.instanceColor) return;
+                
+                this.voxelData.forEach((voxel, index) => {
+                    this.setVoxelColor(index, voxel.currentPosition);
+                });
+                
+                this.instancedMesh.instanceColor.needsUpdate = true;
+            }
+            
+            updateVoxels() {
+                if (!this.instancedMesh) return;
+                
+                this.mouse.x += (this.mouseTarget.x - this.mouse.x) * 0.02;
+                this.mouse.y += (this.mouseTarget.y - this.mouse.y) * 0.02;
+                
+                const mouseVector = new THREE.Vector3(this.mouse.x * 200, this.mouse.y * 200, 0);
+                const matrix = new THREE.Matrix4();
+                
+                this.voxelData.forEach((voxel, index) => {
+                    // Mouse interaction
+                    const distance = voxel.currentPosition.distanceTo(mouseVector);
+                    const influence = Math.max(0, (100 - distance) / 100);
+                    
+                    if (influence > 0) {
+                        const direction = voxel.currentPosition.clone().sub(mouseVector).normalize();
+                        const force = direction.multiplyScalar(influence * 2);
+                        voxel.acceleration.add(force);
+                    }
+                    
+                    // Wave deformation
+                    const waveOffset = new THREE.Vector3(
+                        Math.sin(this.time * 0.01 + voxel.originalPosition.x * 0.05) * this.waveAmplitude * 0.1,
+                        Math.cos(this.time * 0.01 + voxel.originalPosition.z * 0.05) * this.waveAmplitude * 0.1,
+                        Math.sin(this.time * 0.01 + voxel.originalPosition.y * 0.05) * this.waveAmplitude * 0.1
+                    );
+                    
+                    // Physics update
+                    voxel.velocity.add(voxel.acceleration);
+                    voxel.velocity.multiplyScalar(0.98); // Damping
+                    voxel.currentPosition.add(voxel.velocity);
+                    
+                    // Add wave deformation
+                    if (!this.isExploded) {
+                        voxel.currentPosition.copy(voxel.originalPosition).add(waveOffset);
+                    }
+                    
+                    // Spring back to original position (when not exploded)
+                    if (!this.isExploded) {
+                        const springForce = voxel.originalPosition.clone().sub(voxel.currentPosition).multiplyScalar(0.1);
+                        voxel.acceleration.add(springForce);
+                    }
+                    
+                    // Reset acceleration
+                    voxel.acceleration.set(0, 0, 0);
+                    
+                    // Update instance matrix
+                    matrix.makeTranslation(
+                        voxel.currentPosition.x,
+                        voxel.currentPosition.y,
+                        voxel.currentPosition.z
+                    );
+                    this.instancedMesh.setMatrixAt(index, matrix);
+                });
+                
+                this.instancedMesh.instanceMatrix.needsUpdate = true;
+            }
+            
+            updatePerformance() {
+                this.frameCount++;
+                const currentTime = performance.now();
+                
+                if (currentTime - this.lastTime >= 1000) {
+                    this.fps = Math.round(this.frameCount * 1000 / (currentTime - this.lastTime));
+                    document.getElementById('fps').textContent = this.fps;
+                    
+                    this.frameCount = 0;
+                    this.lastTime = currentTime;
+                }
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                this.time += 1;
+                this.updateVoxels();
+                this.updatePerformance();
+                
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+        
+        window.addEventListener('load', () => {
+            new VoxelCube();
+        });
+    </script>
+</body>
+</html>

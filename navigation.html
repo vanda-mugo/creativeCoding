@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Sphere vs Cube Comparisons</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #000428 0%, #004e92 100%);
+            font-family: 'Arial', sans-serif;
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            font-size: 3em;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        .subtitle {
+            text-align: center;
+            font-size: 1.2em;
+            margin-bottom: 40px;
+            opacity: 0.8;
+        }
+        
+        .demo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+        
+        .demo-card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .demo-card:hover {
+            transform: translateY(-10px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+        
+        .demo-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--accent-color);
+        }
+        
+        .demo-card.sphere::before { --accent-color: #4CAF50; }
+        .demo-card.particle::before { --accent-color: #FF6B35; }
+        .demo-card.wireframe::before { --accent-color: #00FF7F; }
+        .demo-card.voxel::before { --accent-color: #9932CC; }
+        .demo-card.morphing::before { --accent-color: #FF1493; }
+        .demo-card.textured::before { --accent-color: #FFD700; }
+        
+        .demo-icon {
+            font-size: 3em;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        
+        .demo-title {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        
+        .demo-description {
+            margin-bottom: 20px;
+            line-height: 1.6;
+            opacity: 0.9;
+        }
+        
+        .demo-features {
+            list-style: none;
+            padding: 0;
+            margin-bottom: 20px;
+        }
+        
+        .demo-features li {
+            padding: 5px 0;
+            padding-left: 20px;
+            position: relative;
+        }
+        
+        .demo-features li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: var(--accent-color, #4CAF50);
+            font-weight: bold;
+        }
+        
+        .demo-button {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(45deg, var(--accent-color, #4CAF50), var(--accent-color-dark, #45a049));
+            color: white;
+            text-decoration: none;
+            text-align: center;
+            border-radius: 8px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            border: none;
+            cursor: pointer;
+        }
+        
+        .demo-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        
+        .sphere .demo-button { --accent-color: #4CAF50; --accent-color-dark: #45a049; }
+        .particle .demo-button { --accent-color: #FF6B35; --accent-color-dark: #E55A2B; }
+        .wireframe .demo-button { --accent-color: #00FF7F; --accent-color-dark: #00E66B; }
+        .voxel .demo-button { --accent-color: #9932CC; --accent-color-dark: #8A2BE2; }
+        .morphing .demo-button { --accent-color: #FF1493; --accent-color-dark: #DC143C; }
+        .textured .demo-button { --accent-color: #FFD700; --accent-color-dark: #FFA500; }
+        
+        .comparison-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 30px;
+            margin-top: 40px;
+        }
+        
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        
+        .comparison-table th,
+        .comparison-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .comparison-table th {
+            background: rgba(255, 255, 255, 0.1);
+            font-weight: bold;
+        }
+        
+        @media (max-width: 768px) {
+            .demo-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌐 3D Sphere vs Cube Comparisons</h1>
+        <p class="subtitle">Explore different approaches to creating interactive 3D shapes with Three.js</p>
+        
+        <div class="demo-grid">
+            <!-- Original Sphere -->
+            <div class="demo-card sphere">
+                <div class="demo-icon">🌟</div>
+                <div class="demo-title">Original Particle Sphere</div>
+                <div class="demo-description">
+                    The original interactive particle sphere with organic movement and smooth animations.
+                </div>
+                <ul class="demo-features">
+                    <li>15,000 interactive particles</li>
+                    <li>Mouse attraction/repulsion</li>
+                    <li>Multiple color modes</li>
+                    <li>Smooth organic animations</li>
+                </ul>
+                <a href="index.html" class="demo-button">View Sphere Demo</a>
+            </div>
+            
+            <!-- Particle Cube -->
+            <div class="demo-card particle">
+                <div class="demo-icon">🧊</div>
+                <div class="demo-title">Particle Cube</div>
+                <div class="demo-description">
+                    Cube-shaped particle arrangement with face-based organization and structured geometry.
+                </div>
+                <ul class="demo-features">
+                    <li>Face-based particle distribution</li>
+                    <li>Individual face visibility control</li>
+                    <li>Explosion/implosion effects</li>
+                    <li>Structured vs organic comparison</li>
+                </ul>
+                <a href="particle-cube.html" class="demo-button">View Particle Cube</a>
+            </div>
+            
+            <!-- Wireframe Cube -->
+            <div class="demo-card wireframe">
+                <div class="demo-icon">📐</div>
+                <div class="demo-title">Wireframe Cube</div>
+                <div class="demo-description">
+                    Geometric wireframe with interactive vertices and glowing edges for architectural aesthetics.
+                </div>
+                <ul class="demo-features">
+                    <li>Interactive vertices and edges</li>
+                    <li>Multiple wireframe styles</li>
+                    <li>Vertex animation modes</li>
+                    <li>Glowing edge effects</li>
+                </ul>
+                <a href="wireframe-cube.html" class="demo-button">View Wireframe Cube</a>
+            </div>
+            
+            <!-- Voxel Cube -->
+            <div class="demo-card voxel">
+                <div class="demo-icon">🧩</div>
+                <div class="demo-title">Voxel Cube</div>
+                <div class="demo-description">
+                    High-performance instanced rendering with Minecraft-style voxels and multiple build patterns.
+                </div>
+                <ul class="demo-features">
+                    <li>Instanced rendering for performance</li>
+                    <li>Multiple build patterns</li>
+                    <li>Wave deformation effects</li>
+                    <li>Real-time FPS monitoring</li>
+                </ul>
+                <a href="voxel-cube.html" class="demo-button">View Voxel Cube</a>
+            </div>
+            
+            <!-- Morphing Cube -->
+            <div class="demo-card morphing">
+                <div class="demo-icon">🔄</div>
+                <div class="demo-title">Morphing Cube</div>
+                <div class="demo-description">
+                    Dynamic shape transformation between cube, sphere, pyramid, and other geometric forms.
+                </div>
+                <ul class="demo-features">
+                    <li>Smooth shape morphing</li>
+                    <li>6 different target shapes</li>
+                    <li>Auto and manual morphing</li>
+                    <li>Noise deformation effects</li>
+                </ul>
+                <a href="morphing-cube.html" class="demo-button">View Morphing Cube</a>
+            </div>
+            
+            <!-- Textured Cube -->
+            <div class="demo-card textured">
+                <div class="demo-icon">🎨</div>
+                <div class="demo-title">Textured Cube</div>
+                <div class="demo-description">
+                    Physically-based rendering with realistic materials, textures, and advanced lighting models.
+                </div>
+                <ul class="demo-features">
+                    <li>Physically Based Rendering (PBR)</li>
+                    <li>5 procedural textures</li>
+                    <li>Environment mapping</li>
+                    <li>Advanced material properties</li>
+                </ul>
+                <a href="textured-cube.html" class="demo-button">View Textured Cube</a>
+            </div>
+        </div>
+        
+        <div class="comparison-section">
+            <h2>🔍 Technical Comparison</h2>
+            <p>Each implementation showcases different aspects of 3D graphics programming:</p>
+            
+            <table class="comparison-table">
+                <thead>
+                    <tr>
+                        <th>Approach</th>
+                        <th>Rendering Method</th>
+                        <th>Performance</th>
+                        <th>Visual Style</th>
+                        <th>Use Case</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Particle Sphere</strong></td>
+                        <td>Point sprites</td>
+                        <td>Moderate</td>
+                        <td>Organic, flowing</td>
+                        <td>Natural phenomena, effects</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Particle Cube</strong></td>
+                        <td>Structured point sprites</td>
+                        <td>Moderate</td>
+                        <td>Geometric, structured</td>
+                        <td>Data visualization, grids</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Wireframe</strong></td>
+                        <td>Line geometry</td>
+                        <td>High</td>
+                        <td>Architectural, clean</td>
+                        <td>Technical drawings, CAD</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Voxel</strong></td>
+                        <td>Instanced meshes</td>
+                        <td>Very High</td>
+                        <td>Blocky, modular</td>
+                        <td>Games, construction</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Morphing</strong></td>
+                        <td>Vertex morphing</td>
+                        <td>Moderate</td>
+                        <td>Dynamic, fluid</td>
+                        <td>Animation, transitions</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Textured</strong></td>
+                        <td>PBR materials</td>
+                        <td>Moderate</td>
+                        <td>Realistic, detailed</td>
+                        <td>Product visualization, games</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

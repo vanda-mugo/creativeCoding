@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optimized 3D Interactive Particle Sphere</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            user-select: none;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 15px;
+            font-size: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            max-height: 80vh;
+            overflow-y: auto;
+            min-width: 280px;
+        }
+        
+        .control-section {
+            margin: 15px 0;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .control-section:last-child {
+            border-bottom: none;
+        }
+        
+        .section-title {
+            font-weight: bold;
+            color: #4CAF50;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        
+        .control-item {
+            margin: 8px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .control-item label {
+            min-width: 120px;
+            font-size: 12px;
+        }
+        
+        input[type="range"] {
+            width: 120px;
+            margin: 0 10px;
+        }
+        
+        .value-display {
+            min-width: 40px;
+            text-align: right;
+            font-size: 11px;
+            color: #ccc;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 3px;
+            font-size: 12px;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        button:hover {
+            background: linear-gradient(135deg, #45a049, #4CAF50);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(76, 175, 80, 0.3);
+        }
+        
+        button.active {
+            background: linear-gradient(135deg, #FF6B6B, #ee5a52);
+        }
+        
+        .toggle-button {
+            background: linear-gradient(135deg, #2196F3, #1976D2);
+        }
+        
+        .toggle-button.active {
+            background: linear-gradient(135deg, #FF6B6B, #ee5a52);
+        }
+        
+        #performance {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-family: 'Courier New', monospace;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 11px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .audio-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        
+        #audioFile {
+            display: none;
+        }
+        
+        .file-button {
+            background: linear-gradient(135deg, #9C27B0, #7B1FA2);
+            color: white;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 11px;
+            border: none;
+        }
+        
+        .force-field-editor {
+            margin: 10px 0;
+        }
+        
+        .force-field-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 8px;
+            border-radius: 5px;
+            margin: 5px 0;
+            font-size: 11px;
+        }
+        
+        .error-message {
+            color: #ff6b6b;
+            font-size: 10px;
+            margin-top: 5px;
+        }
+        
+        /* Mobile optimizations */
+        @media (max-width: 768px) {
+            #controls {
+                max-width: 90vw;
+                max-height: 60vh;
+                font-size: 12px;
+            }
+            
+            .control-item {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            
+            input[type="range"] {
+                width: 100%;
+                margin: 5px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <div id="controls">
+        <h3 style="margin-top: 0; color: #4CAF50;">🌟 Optimized Particle Sphere</h3>
+        
+        <div class="control-section">
+            <div class="section-title">⚡ Performance</div>
+            <div class="control-item">
+                <label>Particle Count:</label>
+                <input type="range" id="particleCount" min="5000" max="100000" value="25000" step="5000">
+                <span class="value-display" id="particleCountValue">25000</span>
+            </div>
+            <div class="control-item">
+                <label>GPU Compute:</label>
+                <button class="toggle-button" id="gpuCompute">Enable GPU</button>
+            </div>
+            <div class="control-item">
+                <label>LOD System:</label>
+                <button class="toggle-button" id="lodSystem">Enable LOD</button>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <div class="section-title">🌍 Physics</div>
+            <div class="control-item">
+                <label>Sphere Radius:</label>
+                <input type="range" id="sphereRadius" min="50" max="400" value="180" step="10">
+                <span class="value-display" id="sphereRadiusValue">180</span>
+            </div>
+            <div class="control-item">
+                <label>Inter-particle:</label>
+                <input type="range" id="interParticle" min="0" max="100" value="20" step="5">
+                <span class="value-display" id="interParticleValue">20</span>
+            </div>
+            <div class="control-item">
+                <label>Gravity Strength:</label>
+                <input type="range" id="gravityStrength" min="0" max="200" value="50" step="10">
+                <span class="value-display" id="gravityStrengthValue">50</span>
+            </div>
+            <div class="control-item">
+                <label>Collision:</label>
+                <button class="toggle-button" id="collisionToggle">Enable</button>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <div class="section-title">🎨 Visuals</div>
+            <div class="control-item">
+                <label>Render Mode:</label>
+                <button id="renderMode">Particles</button>
+            </div>
+            <div class="control-item">
+                <label>Color Mode:</label>
+                <button id="colorMode">Rainbow</button>
+            </div>
+            <div class="control-item">
+                <label>Bloom Effect:</label>
+                <button class="toggle-button" id="bloomToggle">Enable</button>
+            </div>
+            <div class="control-item">
+                <label>Motion Blur:</label>
+                <button class="toggle-button" id="motionBlur">Enable</button>
+            </div>
+            <div class="control-item">
+                <label>Particle Trails:</label>
+                <button class="toggle-button" id="particleTrails">Enable</button>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <div class="section-title">🎵 Audio Reactive</div>
+            <div class="audio-controls">
+                <label for="audioFile" class="file-button">Load Audio</label>
+                <input type="file" id="audioFile" accept="audio/*">
+                <button class="toggle-button" id="audioReactive">Enable</button>
+            </div>
+            <div class="control-item">
+                <label>Audio Sensitivity:</label>
+                <input type="range" id="audioSensitivity" min="0" max="100" value="50" step="5">
+                <span class="value-display" id="audioSensitivityValue">50</span>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <div class="section-title">🎯 Force Fields</div>
+            <div class="force-field-editor">
+                <button id="addForceField">Add Force Field</button>
+                <button id="clearForceFields">Clear All</button>
+                <div id="forceFieldList"></div>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <div class="section-title">🎮 Interaction</div>
+            <div class="control-item">
+                <label>Mouse Influence:</label>
+                <input type="range" id="mouseInfluence" min="0" max="200" value="80" step="10">
+                <span class="value-display" id="mouseInfluenceValue">80</span>
+            </div>
+            <div class="control-item">
+                <label>Touch Support:</label>
+                <button class="toggle-button active" id="touchSupport">Enabled</button>
+            </div>
+            <div class="control-item">
+                <label>Spawn Particles:</label>
+                <button class="toggle-button" id="spawnMode">Click Mode</button>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <div class="section-title">⚙️ Animation</div>
+            <div class="control-item">
+                <label>Animation Speed:</label>
+                <input type="range" id="animSpeed" min="0" max="3" value="1" step="0.1">
+                <span class="value-display" id="animSpeedValue">1.0</span>
+            </div>
+            <div class="control-item">
+                <label>Auto Rotate:</label>
+                <button class="toggle-button active" id="autoRotate">Enabled</button>
+            </div>
+            <div class="control-item">
+                <button id="resetSphere">🔄 Reset All</button>
+                <button id="randomize">🎲 Randomize</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="performance">
+        <div><strong>Performance Monitor</strong></div>
+        <div>FPS: <span id="fps">60</span></div>
+        <div>Particles: <span id="particleStats">25000</span></div>
+        <div>GPU Memory: <span id="gpuMemory">--</span></div>
+        <div>Render Time: <span id="renderTime">--</span>ms</div>
+        <div>Physics Time: <span id="physicsTime">--</span>ms</div>
+    </div>
+    
+    <div id="info">
+        <strong>🎮 Controls:</strong><br>
+        • <strong>Mouse/Touch:</strong> Attract particles<br>
+        • <strong>Scroll/Pinch:</strong> Zoom in/out<br>
+        • <strong>Drag:</strong> Rotate view<br>
+        • <strong>Click:</strong> Add force field / Spawn particles<br>
+        • <strong>Double-tap:</strong> Reset view<br>
+        • <strong>Space:</strong> Pause/Resume animation<br>
+        <div class="error-message" id="errorDisplay"></div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="optimized-sphere-fixed.js"></script>
+</body>
+</html>

@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Interactive Wireframe Cube</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: Arial, sans-serif;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        
+        .control-item {
+            margin: 5px 0;
+        }
+        
+        input[type="range"] {
+            width: 200px;
+            margin-left: 10px;
+        }
+        
+        button {
+            background: #00FF7F;
+            color: black;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        
+        button:hover {
+            background: #00E66B;
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        
+        #comparison {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <div id="controls">
+        <h3>📐 Wireframe Cube</h3>
+        <div class="control-item">
+            <label>Line Width:</label>
+            <input type="range" id="lineWidth" min="1" max="10" value="3" step="0.5">
+            <span id="lineWidthValue">3</span>
+        </div>
+        <div class="control-item">
+            <label>Cube Size:</label>
+            <input type="range" id="cubeSize" min="50" max="300" value="150" step="10">
+            <span id="cubeSizeValue">150</span>
+        </div>
+        <div class="control-item">
+            <label>Vertex Size:</label>
+            <input type="range" id="vertexSize" min="2" max="15" value="8" step="1">
+            <span id="vertexSizeValue">8</span>
+        </div>
+        <div class="control-item">
+            <label>Edge Glow:</label>
+            <input type="range" id="edgeGlow" min="0" max="100" value="50" step="10">
+            <span id="edgeGlowValue">50</span>
+        </div>
+        <div class="control-item">
+            <button id="wireframeMode">Cycle Modes</button>
+            <button id="animateVertices">Animate Vertices</button>
+            <button id="resetCube">Reset</button>
+        </div>
+    </div>
+    
+    <div id="comparison">
+        <strong>Wireframe vs Particle:</strong><br>
+        • Geometric structure vs point cloud<br>
+        • Connected edges vs individual particles<br>
+        • Mathematical precision vs organic feel<br>
+        • Architectural vs natural aesthetic
+    </div>
+    
+    <div id="info">
+        <strong>Features:</strong><br>
+        • Interactive vertices and edges<br>
+        • Multiple wireframe styles<br>
+        • Vertex animation modes<br>
+        • Glowing edge effects
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        class WireframeCube {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                
+                this.cubeSize = 150;
+                this.lineWidth = 3;
+                this.vertexSize = 8;
+                this.edgeGlow = 50;
+                
+                this.wireframeMode = 0;
+                this.maxWireframeModes = 4;
+                this.animateVertices = false;
+                
+                this.edges = [];
+                this.vertices = [];
+                this.cubeGroup = new THREE.Group();
+                
+                this.time = 0;
+                this.mouse = { x: 0, y: 0 };
+                this.mouseTarget = { x: 0, y: 0 };
+                
+                this.init();
+                this.setupControls();
+                this.animate();
+            }
+            
+            init() {
+                this.scene = new THREE.Scene();
+                
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.set(300, 200, 300);
+                this.camera.lookAt(0, 0, 0);
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setClearColor(0x000011);
+                document.getElementById('container').appendChild(this.renderer.domElement);
+                
+                this.createWireframeCube();
+                this.addLights();
+                this.setupEventListeners();
+            }
+            
+            createWireframeCube() {
+                this.scene.remove(this.cubeGroup);
+                this.cubeGroup = new THREE.Group();
+                this.edges = [];
+                this.vertices = [];
+                
+                const size = this.cubeSize;
+                const half = size / 2;
+                
+                // Define cube vertices
+                const vertexPositions = [
+                    [-half, -half, -half], [half, -half, -half], [half, half, -half], [-half, half, -half], // back face
+                    [-half, -half, half],  [half, -half, half],  [half, half, half],  [-half, half, half]   // front face
+                ];
+                
+                // Create vertices
+                vertexPositions.forEach((pos, index) => {
+                    const geometry = new THREE.SphereGeometry(this.vertexSize, 16, 16);
+                    const material = new THREE.MeshBasicMaterial({ 
+                        color: 0x00ff7f,
+                        transparent: true,
+                        opacity: 0.8
+                    });
+                    
+                    const vertex = new THREE.Mesh(geometry, material);
+                    vertex.position.set(pos[0], pos[1], pos[2]);
+                    vertex.userData = { originalPosition: new THREE.Vector3(pos[0], pos[1], pos[2]), index };
+                    
+                    this.vertices.push(vertex);
+                    this.cubeGroup.add(vertex);
+                });
+                
+                // Define cube edges
+                const edgeIndices = [
+                    [0, 1], [1, 2], [2, 3], [3, 0], // back face
+                    [4, 5], [5, 6], [6, 7], [7, 4], // front face
+                    [0, 4], [1, 5], [2, 6], [3, 7]  // connecting edges
+                ];
+                
+                // Create edges
+                edgeIndices.forEach((edge, index) => {
+                    const start = vertexPositions[edge[0]];
+                    const end = vertexPositions[edge[1]];
+                    
+                    const geometry = new THREE.BufferGeometry();
+                    const positions = new Float32Array([
+                        start[0], start[1], start[2],
+                        end[0], end[1], end[2]
+                    ]);
+                    
+                    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                    
+                    const material = new THREE.ShaderMaterial({
+                        uniforms: {
+                            time: { value: 0 },
+                            edgeGlow: { value: this.edgeGlow / 100 },
+                            lineWidth: { value: this.lineWidth },
+                            wireframeMode: { value: this.wireframeMode }
+                        },
+                        vertexShader: `
+                            uniform float time;
+                            uniform float edgeGlow;
+                            uniform float wireframeMode;
+                            varying vec3 vPosition;
+                            varying float vGlow;
+                            
+                            void main() {
+                                vPosition = position;
+                                
+                                // Different wireframe modes
+                                float glow = edgeGlow;
+                                if (wireframeMode == 1.0) {
+                                    glow *= (0.5 + 0.5 * sin(time + position.x * 0.01));
+                                } else if (wireframeMode == 2.0) {
+                                    glow *= (0.5 + 0.5 * sin(time * 2.0 + length(position) * 0.02));
+                                } else if (wireframeMode == 3.0) {
+                                    float pulse = sin(time * 3.0) * 0.5 + 0.5;
+                                    glow *= pulse;
+                                }
+                                
+                                vGlow = glow;
+                                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                            }
+                        `,
+                        fragmentShader: `
+                            varying vec3 vPosition;
+                            varying float vGlow;
+                            uniform float wireframeMode;
+                            
+                            void main() {
+                                vec3 color = vec3(0.0, 1.0, 0.5);
+                                
+                                if (wireframeMode == 1.0) {
+                                    color = vec3(
+                                        0.5 + 0.5 * sin(vPosition.x * 0.02),
+                                        0.5 + 0.5 * sin(vPosition.y * 0.02),
+                                        1.0
+                                    );
+                                } else if (wireframeMode == 2.0) {
+                                    float dist = length(vPosition);
+                                    color = vec3(1.0, 0.5 + 0.5 * sin(dist * 0.02), 0.3);
+                                } else if (wireframeMode == 3.0) {
+                                    color = vec3(1.0, 0.2, 0.8);
+                                }
+                                
+                                gl_FragColor = vec4(color * vGlow, vGlow);
+                            }
+                        `,
+                        transparent: true,
+                        blending: THREE.AdditiveBlending
+                    });
+                    
+                    const line = new THREE.Line(geometry, material);
+                    line.userData = { 
+                        startVertex: edge[0], 
+                        endVertex: edge[1],
+                        originalPositions: [
+                            new THREE.Vector3(start[0], start[1], start[2]),
+                            new THREE.Vector3(end[0], end[1], end[2])
+                        ]
+                    };
+                    
+                    this.edges.push(line);
+                    this.cubeGroup.add(line);
+                });
+                
+                this.scene.add(this.cubeGroup);
+            }
+            
+            addLights() {
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(ambientLight);
+                
+                const pointLight = new THREE.PointLight(0x00ff7f, 1, 1000);
+                pointLight.position.set(200, 200, 200);
+                this.scene.add(pointLight);
+            }
+            
+            setupEventListeners() {
+                document.addEventListener('mousemove', (event) => {
+                    this.mouseTarget.x = (event.clientX / window.innerWidth) * 2 - 1;
+                    this.mouseTarget.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                });
+                
+                document.addEventListener('wheel', (event) => {
+                    const direction = this.camera.position.clone().normalize();
+                    this.camera.position.add(direction.multiplyScalar(event.deltaY * 0.5));
+                });
+                
+                let isDragging = false;
+                let previousMousePosition = { x: 0, y: 0 };
+                
+                document.addEventListener('mousedown', (event) => {
+                    isDragging = true;
+                    previousMousePosition = { x: event.clientX, y: event.clientY };
+                });
+                
+                document.addEventListener('mousemove', (event) => {
+                    if (isDragging) {
+                        const deltaMove = {
+                            x: event.clientX - previousMousePosition.x,
+                            y: event.clientY - previousMousePosition.y
+                        };
+                        
+                        this.cubeGroup.rotation.y += deltaMove.x * 0.01;
+                        this.cubeGroup.rotation.x += deltaMove.y * 0.01;
+                        
+                        previousMousePosition = { x: event.clientX, y: event.clientY };
+                    }
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+                
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            
+            setupControls() {
+                // Line width control
+                const lineWidthSlider = document.getElementById('lineWidth');
+                const lineWidthValue = document.getElementById('lineWidthValue');
+                
+                lineWidthSlider.addEventListener('input', (event) => {
+                    this.lineWidth = parseFloat(event.target.value);
+                    lineWidthValue.textContent = this.lineWidth;
+                    this.updateEdgeProperties();
+                });
+                
+                // Cube size control
+                const cubeSizeSlider = document.getElementById('cubeSize');
+                const cubeSizeValue = document.getElementById('cubeSizeValue');
+                
+                cubeSizeSlider.addEventListener('input', (event) => {
+                    this.cubeSize = parseInt(event.target.value);
+                    cubeSizeValue.textContent = this.cubeSize;
+                    this.createWireframeCube();
+                });
+                
+                // Vertex size control
+                const vertexSizeSlider = document.getElementById('vertexSize');
+                const vertexSizeValue = document.getElementById('vertexSizeValue');
+                
+                vertexSizeSlider.addEventListener('input', (event) => {
+                    this.vertexSize = parseInt(event.target.value);
+                    vertexSizeValue.textContent = this.vertexSize;
+                    this.updateVertexSizes();
+                });
+                
+                // Edge glow control
+                const edgeGlowSlider = document.getElementById('edgeGlow');
+                const edgeGlowValue = document.getElementById('edgeGlowValue');
+                
+                edgeGlowSlider.addEventListener('input', (event) => {
+                    this.edgeGlow = parseInt(event.target.value);
+                    edgeGlowValue.textContent = this.edgeGlow;
+                    this.updateEdgeProperties();
+                });
+                
+                // Wireframe mode button
+                document.getElementById('wireframeMode').addEventListener('click', () => {
+                    this.wireframeMode = (this.wireframeMode + 1) % this.maxWireframeModes;
+                    this.updateWireframeMode();
+                });
+                
+                // Animate vertices button
+                document.getElementById('animateVertices').addEventListener('click', () => {
+                    this.animateVertices = !this.animateVertices;
+                });
+                
+                // Reset button
+                document.getElementById('resetCube').addEventListener('click', () => {
+                    this.resetCube();
+                });
+            }
+            
+            updateEdgeProperties() {
+                this.edges.forEach(edge => {
+                    edge.material.uniforms.edgeGlow.value = this.edgeGlow / 100;
+                    edge.material.uniforms.lineWidth.value = this.lineWidth;
+                });
+            }
+            
+            updateVertexSizes() {
+                this.vertices.forEach(vertex => {
+                    vertex.geometry.dispose();
+                    vertex.geometry = new THREE.SphereGeometry(this.vertexSize, 16, 16);
+                });
+            }
+            
+            updateWireframeMode() {
+                this.edges.forEach(edge => {
+                    edge.material.uniforms.wireframeMode.value = this.wireframeMode;
+                });
+            }
+            
+            resetCube() {
+                this.vertices.forEach(vertex => {
+                    vertex.position.copy(vertex.userData.originalPosition);
+                });
+                
+                this.updateEdgePositions();
+                this.animateVertices = false;
+            }
+            
+            updateEdgePositions() {
+                this.edges.forEach(edge => {
+                    const startVertex = this.vertices[edge.userData.startVertex];
+                    const endVertex = this.vertices[edge.userData.endVertex];
+                    
+                    const positions = edge.geometry.attributes.position.array;
+                    positions[0] = startVertex.position.x;
+                    positions[1] = startVertex.position.y;
+                    positions[2] = startVertex.position.z;
+                    positions[3] = endVertex.position.x;
+                    positions[4] = endVertex.position.y;
+                    positions[5] = endVertex.position.z;
+                    
+                    edge.geometry.attributes.position.needsUpdate = true;
+                });
+            }
+            
+            updateCube() {
+                this.mouse.x += (this.mouseTarget.x - this.mouse.x) * 0.02;
+                this.mouse.y += (this.mouseTarget.y - this.mouse.y) * 0.02;
+                
+                if (this.animateVertices) {
+                    this.vertices.forEach((vertex, index) => {
+                        const originalPos = vertex.userData.originalPosition;
+                        const time = this.time * 0.01;
+                        
+                        // Different animation patterns
+                        const pattern = index % 4;
+                        let offset = new THREE.Vector3();
+                        
+                        switch(pattern) {
+                            case 0:
+                                offset.set(
+                                    Math.sin(time + index) * 20,
+                                    Math.cos(time + index) * 20,
+                                    Math.sin(time * 0.5 + index) * 20
+                                );
+                                break;
+                            case 1:
+                                offset.set(
+                                    Math.cos(time * 1.5 + index) * 15,
+                                    Math.sin(time * 2 + index) * 15,
+                                    Math.cos(time + index) * 15
+                                );
+                                break;
+                            case 2:
+                                const wave = Math.sin(time + index * 0.5) * 25;
+                                offset.set(wave, wave * 0.5, wave * 0.3);
+                                break;
+                            case 3:
+                                offset.set(
+                                    Math.sin(time * 0.7 + index) * 30,
+                                    Math.cos(time * 1.3 + index) * 30,
+                                    Math.sin(time * 2 + index) * 10
+                                );
+                                break;
+                        }
+                        
+                        vertex.position.copy(originalPos).add(offset);
+                    });
+                    
+                    this.updateEdgePositions();
+                }
+                
+                // Mouse interaction with vertices
+                const mouseVector = new THREE.Vector3(this.mouse.x * 200, this.mouse.y * 200, 0);
+                
+                this.vertices.forEach(vertex => {
+                    const distance = vertex.position.distanceTo(mouseVector);
+                    const influence = Math.max(0, (150 - distance) / 150);
+                    
+                    if (influence > 0 && !this.animateVertices) {
+                        const direction = vertex.position.clone().sub(mouseVector).normalize();
+                        const force = influence * 20;
+                        
+                        vertex.position.add(direction.multiplyScalar(force * 0.1));
+                        
+                        // Return to original position
+                        const returnForce = vertex.userData.originalPosition.clone().sub(vertex.position).multiplyScalar(0.05);
+                        vertex.position.add(returnForce);
+                    }
+                });
+                
+                if (!this.animateVertices) {
+                    this.updateEdgePositions();
+                }
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                this.time += 1;
+                this.updateCube();
+                
+                // Update shader uniforms
+                this.edges.forEach(edge => {
+                    edge.material.uniforms.time.value = this.time * 0.01;
+                });
+                
+                // Auto-rotation
+                this.cubeGroup.rotation.y += 0.002;
+                this.cubeGroup.rotation.x += 0.001;
+                
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+        
+        window.addEventListener('load', () => {
+            new WireframeCube();
+        });
+    </script>
+</body>
+</html>

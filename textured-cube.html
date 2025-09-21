@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Interactive Textured Cube</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000;
+            font-family: Arial, sans-serif;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        
+        .control-item {
+            margin: 5px 0;
+        }
+        
+        input[type="range"] {
+            width: 200px;
+            margin-left: 10px;
+        }
+        
+        button {
+            background: #FFD700;
+            color: black;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        
+        button:hover {
+            background: #FFA500;
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        
+        #comparison {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        
+        #materialInfo {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            color: #FFD700;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <div id="controls">
+        <h3>🎨 Textured Cube</h3>
+        <div class="control-item">
+            <label>Cube Size:</label>
+            <input type="range" id="cubeSize" min="50" max="200" value="100" step="10">
+            <span id="cubeSizeValue">100</span>
+        </div>
+        <div class="control-item">
+            <label>Roughness:</label>
+            <input type="range" id="roughness" min="0" max="1" value="0.3" step="0.1">
+            <span id="roughnessValue">0.3</span>
+        </div>
+        <div class="control-item">
+            <label>Metalness:</label>
+            <input type="range" id="metalness" min="0" max="1" value="0.1" step="0.1">
+            <span id="metalnessValue">0.1</span>
+        </div>
+        <div class="control-item">
+            <label>Environment Intensity:</label>
+            <input type="range" id="envIntensity" min="0" max="3" value="1" step="0.1">
+            <span id="envIntensityValue">1.0</span>
+        </div>
+        <div class="control-item">
+            <button id="textureMode">Cycle Texture</button>
+            <button id="materialMode">Cycle Material</button>
+            <button id="lightingMode">Lighting</button>
+        </div>
+    </div>
+    
+    <div id="comparison">
+        <strong>Textured vs Others:</strong><br>
+        • Solid geometry vs particles/wireframe<br>
+        • PBR materials vs basic shaders<br>
+        • Realistic lighting vs stylized<br>
+        • Traditional 3D vs experimental
+    </div>
+    
+    <div id="materialInfo">
+        <strong>Current Material:</strong><br>
+        <span id="currentMaterial">PBR Standard</span><br>
+        <strong>Texture:</strong> <span id="currentTexture">Procedural</span><br>
+        <strong>Lighting:</strong> <span id="currentLighting">IBL + Directional</span>
+    </div>
+    
+    <div id="info">
+        <strong>Features:</strong><br>
+        • Physically Based Rendering (PBR)<br>
+        • Multiple texture types<br>
+        • Environment mapping<br>
+        • Advanced lighting models
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        class TexturedCube {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.cube = null;
+                this.envMap = null;
+                
+                this.cubeSize = 100;
+                this.roughness = 0.3;
+                this.metalness = 0.1;
+                this.envIntensity = 1.0;
+                
+                this.textureMode = 0;
+                this.maxTextureModes = 5;
+                this.materialMode = 0;
+                this.maxMaterialModes = 4;
+                this.lightingMode = 0;
+                this.maxLightingModes = 3;
+                
+                this.time = 0;
+                this.mouse = { x: 0, y: 0 };
+                this.mouseTarget = { x: 0, y: 0 };
+                
+                this.textures = {};
+                this.materials = [];
+                this.lights = [];
+                
+                this.init();
+                this.setupControls();
+                this.animate();
+            }
+            
+            init() {
+                this.scene = new THREE.Scene();
+                
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.camera.position.set(200, 150, 200);
+                this.camera.lookAt(0, 0, 0);
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setClearColor(0x001133);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.outputEncoding = THREE.sRGBEncoding;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.0;
+                this.renderer.physicallyCorrectLights = true;
+                document.getElementById('container').appendChild(this.renderer.domElement);
+                
+                this.createTextures();
+                this.createEnvironmentMap();
+                this.createMaterials();
+                this.createCube();
+                this.addLights();
+                this.setupEventListeners();
+                this.updateDisplays();
+            }
+            
+            createTextures() {
+                // Procedural texture generator
+                const createProceduralTexture = (type) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 512;
+                    canvas.height = 512;
+                    const ctx = canvas.getContext('2d');
+                    
+                    switch (type) {
+                        case 'checker':
+                            this.drawCheckerboard(ctx, 512, 512);
+                            break;
+                        case 'noise':
+                            this.drawNoise(ctx, 512, 512);
+                            break;
+                        case 'brick':
+                            this.drawBrick(ctx, 512, 512);
+                            break;
+                        case 'circuit':
+                            this.drawCircuit(ctx, 512, 512);
+                            break;
+                        case 'fabric':
+                            this.drawFabric(ctx, 512, 512);
+                            break;
+                    }
+                    
+                    const texture = new THREE.CanvasTexture(canvas);
+                    texture.wrapS = THREE.RepeatWrapping;
+                    texture.wrapT = THREE.RepeatWrapping;
+                    texture.repeat.set(2, 2);
+                    return texture;
+                };
+                
+                this.textures = {
+                    checker: createProceduralTexture('checker'),
+                    noise: createProceduralTexture('noise'),
+                    brick: createProceduralTexture('brick'),
+                    circuit: createProceduralTexture('circuit'),
+                    fabric: createProceduralTexture('fabric')
+                };
+            }
+            
+            drawCheckerboard(ctx, width, height) {
+                const size = 64;
+                for (let x = 0; x < width; x += size) {
+                    for (let y = 0; y < height; y += size) {
+                        const isEven = (Math.floor(x / size) + Math.floor(y / size)) % 2 === 0;
+                        ctx.fillStyle = isEven ? '#ffffff' : '#333333';
+                        ctx.fillRect(x, y, size, size);
+                    }
+                }
+            }
+            
+            drawNoise(ctx, width, height) {
+                const imageData = ctx.createImageData(width, height);
+                for (let i = 0; i < imageData.data.length; i += 4) {
+                    const noise = Math.random() * 255;
+                    imageData.data[i] = noise;     // R
+                    imageData.data[i + 1] = noise * 0.8; // G
+                    imageData.data[i + 2] = noise * 0.6; // B
+                    imageData.data[i + 3] = 255;   // A
+                }
+                ctx.putImageData(imageData, 0, 0);
+            }
+            
+            drawBrick(ctx, width, height) {
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(0, 0, width, height);
+                
+                ctx.strokeStyle = '#654321';
+                ctx.lineWidth = 2;
+                
+                const brickWidth = 80;
+                const brickHeight = 40;
+                
+                for (let y = 0; y < height; y += brickHeight) {
+                    for (let x = 0; x < width; x += brickWidth) {
+                        const offsetX = (Math.floor(y / brickHeight) % 2) * (brickWidth / 2);
+                        ctx.strokeRect(x + offsetX, y, brickWidth, brickHeight);
+                    }
+                }
+            }
+            
+            drawCircuit(ctx, width, height) {
+                ctx.fillStyle = '#001100';
+                ctx.fillRect(0, 0, width, height);
+                
+                ctx.strokeStyle = '#00ff00';
+                ctx.lineWidth = 2;
+                
+                // Draw circuit patterns
+                for (let i = 0; i < 50; i++) {
+                    ctx.beginPath();
+                    const x1 = Math.random() * width;
+                    const y1 = Math.random() * height;
+                    const x2 = x1 + (Math.random() - 0.5) * 100;
+                    const y2 = y1 + (Math.random() - 0.5) * 100;
+                    
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                    
+                    // Add connection points
+                    ctx.fillStyle = '#00ff00';
+                    ctx.fillRect(x1 - 2, y1 - 2, 4, 4);
+                    ctx.fillRect(x2 - 2, y2 - 2, 4, 4);
+                }
+            }
+            
+            drawFabric(ctx, width, height) {
+                ctx.fillStyle = '#4682B4';
+                ctx.fillRect(0, 0, width, height);
+                
+                // Draw fabric weave pattern
+                ctx.strokeStyle = '#87CEEB';
+                ctx.lineWidth = 1;
+                
+                const step = 8;
+                for (let x = 0; x < width; x += step) {
+                    for (let y = 0; y < height; y += step) {
+                        if ((x + y) % (step * 2) === 0) {
+                            ctx.strokeRect(x, y, step, step);
+                        }
+                    }
+                }
+            }
+            
+            createEnvironmentMap() {
+                // Create a simple environment map
+                const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+                pmremGenerator.compileEquirectangularShader();
+                
+                // Create a simple gradient environment
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 256;
+                const ctx = canvas.getContext('2d');
+                
+                const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+                gradient.addColorStop(0, '#87CEEB');
+                gradient.addColorStop(0.5, '#4682B4');
+                gradient.addColorStop(1, '#191970');
+                
+                ctx.fillStyle = gradient;
+                ctx.fillRect(0, 0, 512, 256);
+                
+                const envTexture = new THREE.CanvasTexture(canvas);
+                envTexture.mapping = THREE.EquirectangularReflectionMapping;
+                
+                this.envMap = pmremGenerator.fromEquirectangular(envTexture).texture;
+                this.scene.environment = this.envMap;
+                
+                pmremGenerator.dispose();
+            }
+            
+            createMaterials() {
+                const textureNames = Object.keys(this.textures);
+                
+                this.materials = [
+                    // PBR Standard
+                    new THREE.MeshStandardMaterial({
+                        map: this.textures[textureNames[this.textureMode]],
+                        roughness: this.roughness,
+                        metalness: this.metalness,
+                        envMap: this.envMap,
+                        envMapIntensity: this.envIntensity
+                    }),
+                    
+                    // Phong (Legacy)
+                    new THREE.MeshPhongMaterial({
+                        map: this.textures[textureNames[this.textureMode]],
+                        shininess: 100,
+                        specular: 0x222222
+                    }),
+                    
+                    // Toon
+                    new THREE.MeshToonMaterial({
+                        map: this.textures[textureNames[this.textureMode]],
+                        gradientMap: this.createToonGradient()
+                    }),
+                    
+                    // Physical (Enhanced PBR)
+                    new THREE.MeshPhysicalMaterial({
+                        map: this.textures[textureNames[this.textureMode]],
+                        roughness: this.roughness,
+                        metalness: this.metalness,
+                        envMap: this.envMap,
+                        envMapIntensity: this.envIntensity,
+                        clearcoat: 0.5,
+                        clearcoatRoughness: 0.1
+                    })
+                ];
+            }
+            
+            createToonGradient() {
+                const canvas = document.createElement('canvas');
+                canvas.width = 4;
+                canvas.height = 1;
+                const ctx = canvas.getContext('2d');
+                
+                const imageData = ctx.createImageData(4, 1);
+                const colors = [0, 64, 128, 255];
+                
+                for (let i = 0; i < 4; i++) {
+                    const index = i * 4;
+                    imageData.data[index] = colors[i];     // R
+                    imageData.data[index + 1] = colors[i]; // G
+                    imageData.data[index + 2] = colors[i]; // B
+                    imageData.data[index + 3] = 255;       // A
+                }
+                
+                ctx.putImageData(imageData, 0, 0);
+                
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.minFilter = THREE.NearestFilter;
+                texture.magFilter = THREE.NearestFilter;
+                return texture;
+            }
+            
+            createCube() {
+                const geometry = new THREE.BoxGeometry(this.cubeSize, this.cubeSize, this.cubeSize);
+                
+                this.cube = new THREE.Mesh(geometry, this.materials[this.materialMode]);
+                this.cube.castShadow = true;
+                this.cube.receiveShadow = true;
+                
+                this.scene.add(this.cube);
+                
+                // Add a ground plane
+                const groundGeometry = new THREE.PlaneGeometry(400, 400);
+                const groundMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x333333,
+                    roughness: 0.8,
+                    metalness: 0.1
+                });
+                
+                const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -this.cubeSize / 2 - 10;
+                ground.receiveShadow = true;
+                
+                this.scene.add(ground);
+            }
+            
+            addLights() {
+                // Ambient light
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.2);
+                this.scene.add(ambientLight);
+                
+                // Main directional light (sun)
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+                directionalLight.position.set(100, 100, 50);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 2048;
+                directionalLight.shadow.mapSize.height = 2048;
+                directionalLight.shadow.camera.near = 0.1;
+                directionalLight.shadow.camera.far = 500;
+                directionalLight.shadow.camera.left = -200;
+                directionalLight.shadow.camera.right = 200;
+                directionalLight.shadow.camera.top = 200;
+                directionalLight.shadow.camera.bottom = -200;
+                this.lights.push(directionalLight);
+                this.scene.add(directionalLight);
+                
+                // Rim light
+                const rimLight = new THREE.DirectionalLight(0x4488ff, 0.5);
+                rimLight.position.set(-100, 50, -100);
+                this.lights.push(rimLight);
+                this.scene.add(rimLight);
+                
+                // Fill light
+                const fillLight = new THREE.PointLight(0xffaa88, 0.3, 300);
+                fillLight.position.set(50, 50, 100);
+                this.lights.push(fillLight);
+                this.scene.add(fillLight);
+            }
+            
+            setupEventListeners() {
+                document.addEventListener('mousemove', (event) => {
+                    this.mouseTarget.x = (event.clientX / window.innerWidth) * 2 - 1;
+                    this.mouseTarget.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                });
+                
+                document.addEventListener('wheel', (event) => {
+                    const direction = this.camera.position.clone().normalize();
+                    this.camera.position.add(direction.multiplyScalar(event.deltaY * 0.5));
+                    this.camera.position.clampLength(100, 500);
+                });
+                
+                let isDragging = false;
+                let previousMousePosition = { x: 0, y: 0 };
+                
+                document.addEventListener('mousedown', (event) => {
+                    isDragging = true;
+                    previousMousePosition = { x: event.clientX, y: event.clientY };
+                });
+                
+                document.addEventListener('mousemove', (event) => {
+                    if (isDragging) {
+                        const deltaMove = {
+                            x: event.clientX - previousMousePosition.x,
+                            y: event.clientY - previousMousePosition.y
+                        };
+                        
+                        const quaternionY = new THREE.Quaternion();
+                        quaternionY.setFromAxisAngle(new THREE.Vector3(0, 1, 0), deltaMove.x * 0.01);
+                        
+                        const quaternionX = new THREE.Quaternion();
+                        quaternionX.setFromAxisAngle(new THREE.Vector3(1, 0, 0), deltaMove.y * 0.01);
+                        
+                        this.camera.position.applyQuaternion(quaternionY);
+                        this.camera.position.applyQuaternion(quaternionX);
+                        this.camera.lookAt(0, 0, 0);
+                        
+                        previousMousePosition = { x: event.clientX, y: event.clientY };
+                    }
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+                
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            
+            setupControls() {
+                // Cube size control
+                const cubeSizeSlider = document.getElementById('cubeSize');
+                const cubeSizeValue = document.getElementById('cubeSizeValue');
+                
+                cubeSizeSlider.addEventListener('input', (event) => {
+                    this.cubeSize = parseInt(event.target.value);
+                    cubeSizeValue.textContent = this.cubeSize;
+                    this.updateCubeSize();
+                });
+                
+                // Roughness control
+                const roughnessSlider = document.getElementById('roughness');
+                const roughnessValue = document.getElementById('roughnessValue');
+                
+                roughnessSlider.addEventListener('input', (event) => {
+                    this.roughness = parseFloat(event.target.value);
+                    roughnessValue.textContent = this.roughness;
+                    this.updateMaterialProperties();
+                });
+                
+                // Metalness control
+                const metalnessSlider = document.getElementById('metalness');
+                const metalnessValue = document.getElementById('metalnessValue');
+                
+                metalnessSlider.addEventListener('input', (event) => {
+                    this.metalness = parseFloat(event.target.value);
+                    metalnessValue.textContent = this.metalness;
+                    this.updateMaterialProperties();
+                });
+                
+                // Environment intensity control
+                const envIntensitySlider = document.getElementById('envIntensity');
+                const envIntensityValue = document.getElementById('envIntensityValue');
+                
+                envIntensitySlider.addEventListener('input', (event) => {
+                    this.envIntensity = parseFloat(event.target.value);
+                    envIntensityValue.textContent = this.envIntensity.toFixed(1);
+                    this.updateMaterialProperties();
+                });
+                
+                // Texture mode button
+                document.getElementById('textureMode').addEventListener('click', () => {
+                    this.textureMode = (this.textureMode + 1) % this.maxTextureModes;
+                    this.updateTexture();
+                });
+                
+                // Material mode button
+                document.getElementById('materialMode').addEventListener('click', () => {
+                    this.materialMode = (this.materialMode + 1) % this.maxMaterialModes;
+                    this.updateMaterial();
+                });
+                
+                // Lighting mode button
+                document.getElementById('lightingMode').addEventListener('click', () => {
+                    this.lightingMode = (this.lightingMode + 1) % this.maxLightingModes;
+                    this.updateLighting();
+                });
+            }
+            
+            updateCubeSize() {
+                this.cube.geometry.dispose();
+                this.cube.geometry = new THREE.BoxGeometry(this.cubeSize, this.cubeSize, this.cubeSize);
+            }
+            
+            updateMaterialProperties() {
+                this.materials.forEach(material => {
+                    if (material.roughness !== undefined) material.roughness = this.roughness;
+                    if (material.metalness !== undefined) material.metalness = this.metalness;
+                    if (material.envMapIntensity !== undefined) material.envMapIntensity = this.envIntensity;
+                });
+            }
+            
+            updateTexture() {
+                const textureNames = Object.keys(this.textures);
+                const currentTexture = this.textures[textureNames[this.textureMode]];
+                
+                this.materials.forEach(material => {
+                    if (material.map) material.map = currentTexture;
+                });
+                
+                this.updateDisplays();
+            }
+            
+            updateMaterial() {
+                this.cube.material = this.materials[this.materialMode];
+                this.updateDisplays();
+            }
+            
+            updateLighting() {
+                const modes = ['Standard', 'Dramatic', 'Soft'];
+                
+                switch (this.lightingMode) {
+                    case 0: // Standard
+                        this.lights[0].intensity = 1.0;
+                        this.lights[1].intensity = 0.5;
+                        this.lights[2].intensity = 0.3;
+                        break;
+                    case 1: // Dramatic
+                        this.lights[0].intensity = 2.0;
+                        this.lights[1].intensity = 0.2;
+                        this.lights[2].intensity = 0.1;
+                        break;
+                    case 2: // Soft
+                        this.lights[0].intensity = 0.5;
+                        this.lights[1].intensity = 0.8;
+                        this.lights[2].intensity = 0.6;
+                        break;
+                }
+                
+                this.updateDisplays();
+            }
+            
+            updateDisplays() {
+                const materialNames = ['PBR Standard', 'Phong Legacy', 'Toon', 'Physical Enhanced'];
+                const textureNames = ['Checkerboard', 'Noise', 'Brick', 'Circuit', 'Fabric'];
+                const lightingNames = ['Standard', 'Dramatic', 'Soft'];
+                
+                document.getElementById('currentMaterial').textContent = materialNames[this.materialMode];
+                document.getElementById('currentTexture').textContent = textureNames[this.textureMode];
+                document.getElementById('currentLighting').textContent = lightingNames[this.lightingMode];
+            }
+            
+            updateCube() {
+                this.mouse.x += (this.mouseTarget.x - this.mouse.x) * 0.02;
+                this.mouse.y += (this.mouseTarget.y - this.mouse.y) * 0.02;
+                
+                // Mouse-controlled rotation
+                this.cube.rotation.y += this.mouse.x * 0.01;
+                this.cube.rotation.x += this.mouse.y * 0.01;
+                
+                // Gentle floating animation
+                this.cube.position.y = Math.sin(this.time * 0.01) * 10;
+                
+                // Auto-rotation when mouse is still
+                const mouseMovement = Math.abs(this.mouse.x) + Math.abs(this.mouse.y);
+                if (mouseMovement < 0.1) {
+                    this.cube.rotation.y += 0.005;
+                    this.cube.rotation.x += 0.002;
+                }
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                this.time += 1;
+                this.updateCube();
+                
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+        
+        window.addEventListener('load', () => {
+            new TexturedCube();
+        });
+    </script>
+</body>
+</html>
